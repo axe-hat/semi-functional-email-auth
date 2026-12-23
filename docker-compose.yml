@@ -6,6 +6,8 @@ services:
     environment:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET, e.g. JWT_SECRET=$(openssl rand -hex 32)}
       CORS_ORIGIN: http://localhost:${DEMO_PORT:-8080}
+      # The demo's nginx is the only way in and sets X-Forwarded-For itself.
+      TRUST_PROXY: "1"
       # Plain HTTP on localhost; behind HTTPS, remove this (secure is the production default).
       COOKIE_SECURE: "false"
     restart: unless-stopped

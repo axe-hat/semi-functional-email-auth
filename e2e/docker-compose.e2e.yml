@@ -8,6 +8,7 @@ services:
     environment:
       PORT: "4000"
       CORS_ORIGIN: http://localhost:${E2E_DOCKER_PORT:-5181}
+      TRUST_PROXY: "1"
       COOKIE_SECURE: "false"
       RATE_LIMIT_PER_MINUTE: "1000"
     volumes:

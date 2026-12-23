@@ -231,6 +231,7 @@ Full details are in [`server/openapi.json`](server/openapi.json) (OpenAPI 3.1; o
 | `SESSION_TTL_SECONDS`   | `3600`                    | Session length                                                                     |
 | `RATE_LIMIT_PER_MINUTE` | `10`                      | Sign-in attempts per IP per minute (email and passkey)                             |
 | `CORS_ORIGIN`           | `http://localhost:5173`   | Comma-separated front-end origins allowed to call the API (CORS and CSRF check)    |
+| `TRUST_PROXY`           | `0`                       | Reverse proxies in front of the server; set `1` behind nginx or a load balancer    |
 | `COOKIE_SECURE`         | `true` in production      | HTTPS-only cookie, named `__Host-session`                                          |
 | `COOKIE_SAME_SITE`      | `strict`                  | `strict`, `lax`, or `none` (front end on another site; needs `COOKIE_SECURE=true`) |
 | `WEBAUTHN_RP_ID`        | host of first origin      | Domain passkeys belong to, e.g. `example.com`                                      |

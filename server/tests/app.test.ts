@@ -83,6 +83,25 @@ describe("POST /create-token", () => {
       last = await request(app).post("/create-token").send({ user_json_url: GOOD_URL });
     expect(last!.status).toBe(429);
   });
+
+  it("can't be dodged by sending a different X-Forwarded-For each time", async () => {
+    const fetchImpl = phoneEmail({ ok: false, status: 404 });
+    const attempts = async (app: ReturnType<typeof createApp>) => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 11; i++) {
+        const res = await request(app)
+          .post("/create-token")
+          .set("X-Forwarded-For", `203.0.113.${i}`)
+          .send({ user_json_url: `https://user.phone.email/user_${i}.json` });
+        statuses.push(res.status);
+      }
+      return statuses;
+    };
+    expect((await attempts(createApp({ config, fetchImpl }))).at(-1)).toBe(429);
+    // Behind one trusted proxy the header names the real client, so each has its own limit.
+    const proxied = createApp({ config: { ...config, trustProxyHops: 1 }, fetchImpl });
+    expect(new Set(await attempts(proxied))).toEqual(new Set([401]));
+  });
 });
 
 describe("GET /me and POST /logout", () => {
@@ -286,6 +305,49 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ SESSION_TTL_SECONDS: "-5" })).toThrow(/SESSION_TTL_SECONDS/);
     expect(() => loadConfig({ PORT: "4000.5" })).toThrow(/PORT/);
     expect(loadConfig({ PORT: "" }).port).toBe(4000);
+  });
+
+  it("reads COOKIE_SECURE strictly, so a typo can't switch secure cookies off", () => {
+    expect(loadConfig({ COOKIE_SECURE: "TRUE" }).cookieSecure).toBe(true);
+    expect(loadConfig({ COOKIE_SECURE: "false" }).cookieSecure).toBe(false);
+    expect(() => loadConfig({ COOKIE_SECURE: "1" })).toThrow(/COOKIE_SECURE must be true or false/);
+  });
+
+  it("normalises origins to what browsers send and refuses anything else", () => {
+    const c = loadConfig({
+      CORS_ORIGIN: "https://App.example.com/, https://b.com:443,https://b.com",
+    });
+    expect(c.corsOrigins).toEqual(["https://app.example.com", "https://b.com"]);
+    for (const bad of ["*", "app.example.com", "https://a.com/path", "ftp://a.com", ","]) {
+      expect(() => loadConfig({ CORS_ORIGIN: bad })).toThrow(/CORS_ORIGIN/);
+    }
+    expect(() => loadConfig({ WEBAUTHN_ORIGINS: "example.com" })).toThrow(/WEBAUTHN_ORIGINS/);
+  });
+
+  it("trusts no proxy unless TRUST_PROXY says how many", () => {
+    expect(loadConfig({}).trustProxyHops).toBe(0);
+    expect(loadConfig({ TRUST_PROXY: "1" }).trustProxyHops).toBe(1);
+    expect(() => loadConfig({ TRUST_PROXY: "true" })).toThrow(/TRUST_PROXY/);
+    expect(() => loadConfig({ TRUST_PROXY: "-1" })).toThrow(/TRUST_PROXY/);
+  });
+
+  it("treats empty values, as in a copied .env.example, as not set", () => {
+    const c = loadConfig({
+      CORS_ORIGIN: "",
+      COOKIE_SECURE: "",
+      COOKIE_SAME_SITE: "",
+      TRUST_PROXY: "",
+      WEBAUTHN_RP_ID: "",
+      WEBAUTHN_RP_NAME: "",
+      WEBAUTHN_ORIGINS: "",
+    });
+    expect(c.corsOrigins).toEqual(["http://localhost:5173"]);
+    expect(c.cookieSameSite).toBe("strict");
+    expect(c.webauthn).toEqual({
+      rpId: "localhost",
+      rpName: "Email Auth",
+      origins: ["http://localhost:5173"],
+    });
   });
 
   it("validates COOKIE_SAME_SITE", () => {

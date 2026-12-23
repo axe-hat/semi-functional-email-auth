@@ -9,6 +9,7 @@ export const config: ServerConfig = {
   sessionTtlSeconds: 3600,
   rateLimitPerMinute: 10,
   corsOrigins: ["http://localhost:5173"],
+  trustProxyHops: 0,
   cookieSecure: true,
   cookieSameSite: "strict",
   isProduction: false,

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- `X-Forwarded-For` is no longer trusted by default: a client reaching the server directly could
+  send a new value with each request and never hit the rate limit. **Set `TRUST_PROXY=1` if the
+  server runs behind a reverse proxy**, otherwise all users share the proxy's limit.
+- `COOKIE_SECURE` accepts only `true` or `false`. Before, `TRUE` or `1` silently turned secure
+  cookies off, even in production.
+
+### Fixed
+
+- `CORS_ORIGIN` and `WEBAUTHN_ORIGINS` are normalised (trailing slash, case, default port) and
+  checked at start-up. An entry that could never match used to fail every request with a 403.
+- Empty values, as in a copied `.env.example`, count as not set. An empty `WEBAUTHN_RP_ID` broke
+  passkeys.
+
 ## 1.1.0 — 2026-10-22
 
 ### Added

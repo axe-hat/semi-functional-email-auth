@@ -42,7 +42,9 @@ export function createApp({ config, fetchImpl = fetch, stores = {} }: AppOptions
 
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", 1);
+  // Off unless configured: otherwise any client could send its own
+  // X-Forwarded-For and get a fresh rate limit for every request.
+  app.set("trust proxy", config.trustProxyHops);
   // JSON API: no HTML is served, so the strictest CSP applies.
   app.use(
     helmet({
