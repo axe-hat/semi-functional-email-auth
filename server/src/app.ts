@@ -157,8 +157,13 @@ export function createApp({ config, fetchImpl = fetch, stores = {} }: AppOptions
       res.status(err.status).json({ message: err.message });
       return;
     }
-    if (err instanceof SyntaxError || (err as { type?: string })?.type === "entity.too.large") {
-      res.status(400).json({ message: "Invalid request body." });
+    // Errors Express raises for malformed requests (bad JSON, body too large, broken
+    // %-encoding in the path) carry their own 4xx status. They aren't server faults.
+    const status = (err as { status?: unknown } | null)?.status;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      res.status(status).json({
+        message: status === 413 ? "Request body is too large." : "Invalid request.",
+      });
       return;
     }
     console.error(err);

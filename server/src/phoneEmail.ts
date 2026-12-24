@@ -64,6 +64,11 @@ export async function fetchVerifiedEmail(
   } catch {
     throw new VerificationError("Could not reach phone.email to confirm the verification.", 502);
   }
+  // Their outage or rate limit isn't the user's fault: report it as such (5xx), so
+  // the caller releases the single-use URL and the user can retry with it.
+  if (response.status >= 500 || response.status === 429) {
+    throw new VerificationError("phone.email is not available right now. Please try again.", 502);
+  }
   if (!response.ok) {
     throw new VerificationError("Verification could not be confirmed.", 401);
   }

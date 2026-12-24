@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { sessionCookieName } from "../src/session.js";
+import { MemoryTtlStore } from "../src/store.js";
 import { config, cookieFrom, GOOD_URL, phoneEmail, SECRET, SESSION_COOKIE } from "./helpers.js";
 
 describe("POST /create-token", () => {
@@ -59,6 +60,8 @@ describe("POST /create-token", () => {
     ["invalid email in the JSON", { body: { user_email_id: "not-an-email" } }, 401],
     ["phone.email unreachable", { throws: true }, 502],
     ["phone.email returns non-JSON", { body: "not-json" }, 502],
+    ["phone.email has an outage", { ok: false, status: 503 }, 502],
+    ["phone.email rate-limits the server", { ok: false, status: 429 }, 502],
   ])("does not create a session when %s", async (_label, response, status) => {
     const res = await request(createApp({ config, fetchImpl: phoneEmail(response) }))
       .post("/create-token")
@@ -74,6 +77,39 @@ describe("POST /create-token", () => {
       .set("Content-Type", "application/json")
       .send("{bad json");
     expect(res.status).toBe(400);
+  });
+
+  it("answers other malformed requests with their 4xx status, without logging them", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    const app = createApp({ config, fetchImpl: phoneEmail({}) });
+    const tooLarge = await request(app)
+      .post("/create-token")
+      .send({ user_json_url: "x".repeat(20_000) });
+    expect(tooLarge.status).toBe(413);
+    expect(tooLarge.body.message).toMatch(/too large/);
+    const charset = await request(app)
+      .post("/create-token")
+      .set("Content-Type", "application/json; charset=nope")
+      .send("{}");
+    expect(charset.status).toBe(415);
+    expect((await request(app).delete("/passkeys/%E0%A4%A")).status).toBe(400);
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("logs unexpected errors and returns a generic 500", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    const usedUrls = new MemoryTtlStore();
+    usedUrls.add = async () => {
+      throw new Error("redis://user:secret@db is down");
+    };
+    const res = await request(createApp({ config, stores: { usedUrls } }))
+      .post("/create-token")
+      .send({ user_json_url: GOOD_URL });
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toMatch(/redis|secret/);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 
   it("rate-limits repeated attempts from one client", async () => {
@@ -195,6 +231,28 @@ describe("replay protection", () => {
     const send = () => request(app).post("/create-token").send({ user_json_url: GOOD_URL });
     expect((await send()).status).toBe(502);
     expect((await send()).status).toBe(200);
+  });
+
+  it.each([500, 503, 429])("releases the URL when phone.email answers %d", async (status) => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status })
+      .mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ user_email_id: "j@x.io" }),
+      });
+    const app = createApp({ config, fetchImpl: fetchImpl as unknown as typeof fetch });
+    const send = () => request(app).post("/create-token").send({ user_json_url: GOOD_URL });
+    expect((await send()).status).toBe(502);
+    expect((await send()).status).toBe(200);
+  });
+
+  it("keeps the URL used up when phone.email refuses it", async () => {
+    const app = createApp({ config, fetchImpl: phoneEmail({ ok: false, status: 404 }) });
+    const send = () => request(app).post("/create-token").send({ user_json_url: GOOD_URL });
+    expect((await send()).status).toBe(401);
+    expect((await send()).status).toBe(409);
   });
 });
 

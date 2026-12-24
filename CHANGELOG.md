@@ -16,6 +16,10 @@
   checked at start-up. An entry that could never match used to fail every request with a 403.
 - Empty values, as in a copied `.env.example`, count as not set. An empty `WEBAUTHN_RP_ID` broke
   passkeys.
+- A phone.email outage (5xx) or rate limit (429) no longer uses up the verification URL, so the
+  user can retry instead of being told it was already used.
+- Malformed requests (oversized body, unknown charset, broken URL encoding) get their proper 4xx
+  status; some were answered with a 500 and logged as server errors.
 
 ## 1.1.0 — 2026-10-22
 
