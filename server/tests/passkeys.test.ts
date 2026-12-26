@@ -2,6 +2,7 @@ import request from "supertest";
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 import { createApp } from "../src/app.js";
 import { MemoryPasskeyStore } from "../src/passkeyStore.js";
+import { MAX_PASSKEYS_PER_ACCOUNT } from "../src/passkeys.js";
 import { config, cookieFrom, GOOD_URL, phoneEmail } from "./helpers.js";
 
 // Option generation runs for real; the cryptographic verification (which needs a
@@ -136,6 +137,21 @@ describe("passkey registration", () => {
     ]);
   });
 
+  it("limits how many passkeys one account can have", async () => {
+    const { app, cookie, passkeys } = await signedIn();
+    await addPasskey(app, cookie);
+    const [first] = await passkeys.listByEmail("jane@example.com");
+    for (let i = 1; i < MAX_PASSKEYS_PER_ACCOUNT; i++) {
+      await passkeys.save({ ...first, id: `extra-${i}` });
+    }
+    const start = () => request(app).post("/passkeys/register/options").set("Cookie", cookie);
+    const full = await start();
+    expect(full.status).toBe(409);
+    expect(full.body.message).toMatch(/maximum/);
+    await request(app).delete("/passkeys/extra-1").set("Cookie", cookie);
+    expect((await start()).status).toBe(200);
+  });
+
   it("deletes only the user's own passkeys", async () => {
     const { app, cookie } = await signedIn();
     await addPasskey(app, cookie);
@@ -161,7 +177,10 @@ describe("passkey sign-in", () => {
     expect(start.body.options).toMatchObject({ rpId: "localhost", userVerification: "required" });
     expect(start.body.options.allowCredentials).toBeUndefined();
 
-    verifyAuth.mockResolvedValueOnce({ verified: true, authenticationInfo: { newCounter: 7 } });
+    verifyAuth.mockResolvedValueOnce({
+      verified: true,
+      authenticationInfo: { newCounter: 7, credentialBackedUp: false },
+    });
     const res = await request(app)
       .post("/passkeys/login/verify")
       .send({ flowId: start.body.flowId, response: { id: CRED_ID } });
@@ -176,7 +195,8 @@ describe("passkey sign-in", () => {
         credential: expect.objectContaining({ id: CRED_ID, counter: 0 }),
       }),
     );
-    expect((await passkeys.get(CRED_ID))?.counter).toBe(7);
+    // The counter and the sync state are refreshed (it was registered as synced).
+    expect(await passkeys.get(CRED_ID)).toMatchObject({ counter: 7, backedUp: false });
 
     const me = await request(app).get("/me").set("Cookie", cookieFrom(res).split(";")[0]);
     expect(me.body.email).toBe("jane@example.com");

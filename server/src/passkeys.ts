@@ -24,6 +24,9 @@ import type { TtlStore } from "./store.js";
 /** How long the browser has to finish a passkey ceremony. */
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
+/** Passkeys one account may have, so a signed-in client can't fill the store. */
+export const MAX_PASSKEYS_PER_ACCOUNT = 20;
+
 export interface PasskeyRouterOptions {
   config: ServerConfig;
   sessions: SessionManager;
@@ -83,6 +86,9 @@ export function passkeyRouter({
     wrap(async (req, res) => {
       const session = await requireSession(req);
       const existing = await passkeys.listByEmail(session.email);
+      if (existing.length >= MAX_PASSKEYS_PER_ACCOUNT) {
+        throw fail("This account has the maximum number of passkeys. Remove one first.", 409);
+      }
       const userHandle = existing[0]?.userHandle ?? randomBytes(32).toString("base64url");
       const options = await generateRegistrationOptions({
         rpName,
@@ -196,7 +202,11 @@ export function passkeyRouter({
       }
       if (!verification.verified) throw fail("Passkey sign-in failed.", 401);
 
-      await passkeys.updateCounter(passkey.id, verification.authenticationInfo.newCounter);
+      const { newCounter, credentialBackedUp } = verification.authenticationInfo;
+      await passkeys.updateCounter(passkey.id, newCounter);
+      if (credentialBackedUp !== passkey.backedUp) {
+        await passkeys.updateBackedUp?.(passkey.id, credentialBackedUp);
+      }
       sessions.issue(res, passkey.email);
       res.json({ email: passkey.email, expiresIn: config.sessionTtlSeconds });
     }),

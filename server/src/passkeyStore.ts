@@ -26,6 +26,8 @@ export interface PasskeyStore {
   listByEmail(email: string): Promise<StoredPasskey[]>;
   save(passkey: StoredPasskey): Promise<void>;
   updateCounter(id: string, counter: number): Promise<void>;
+  /** Records whether the passkey is synced now; this can change after it was created. */
+  updateBackedUp?(id: string, backedUp: boolean): Promise<void>;
   /** Deletes the passkey if it belongs to `email`. Returns whether it did. */
   delete(id: string, email: string): Promise<boolean>;
 }
@@ -48,6 +50,11 @@ export class MemoryPasskeyStore implements PasskeyStore {
   async updateCounter(id: string, counter: number) {
     const passkey = this.byId.get(id);
     if (passkey) passkey.counter = counter;
+  }
+
+  async updateBackedUp(id: string, backedUp: boolean) {
+    const passkey = this.byId.get(id);
+    if (passkey) passkey.backedUp = backedUp;
   }
 
   async delete(id: string, email: string) {

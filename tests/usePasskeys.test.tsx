@@ -86,6 +86,23 @@ describe("usePasskeys", () => {
     expect(result.current.error?.message).toMatch(/cancelled or timed out/);
   });
 
+  it("says so when the device already has a passkey for the account", async () => {
+    respond({ status: 200, body: {} });
+    startReg.mockRejectedValueOnce(
+      Object.assign(new Error("The authenticator was previously registered"), {
+        name: "InvalidStateError",
+      }),
+    );
+    const { result } = renderHook(() => usePasskeys());
+    await act(async () => {
+      await result.current.register();
+    });
+    expect(result.current.error).toMatchObject({
+      name: "AuthError",
+      message: "This device already has a passkey for your account.",
+    });
+  });
+
   it("surfaces the server's message when registration is refused", async () => {
     respond({ status: 401, body: { message: "Please verify your email first." } });
     const { result } = renderHook(() => usePasskeys());

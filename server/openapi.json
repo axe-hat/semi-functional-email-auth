@@ -244,6 +244,10 @@
           },
           "403": {
             "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error",
+            "description": "The account has the maximum number of passkeys (20)."
           }
         }
       }

@@ -38,10 +38,14 @@ async function post<T>(url: string, body?: unknown): Promise<T> {
   return data;
 }
 
-/** The browser rejects with NotAllowedError when the user closes the prompt. */
+/** Turns the browser's own prompt errors into messages a user can act on. */
 function toAppError(err: unknown): AppError {
   if (err instanceof Error && err.name === "NotAllowedError") {
     return new AuthError("The passkey prompt was cancelled or timed out.", 400);
+  }
+  // The authenticator already holds one of the account's passkeys (excludeCredentials).
+  if (err instanceof Error && err.name === "InvalidStateError") {
+    return new AuthError("This device already has a passkey for your account.", 409);
   }
   return handleApiError(err);
 }

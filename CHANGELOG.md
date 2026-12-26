@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Graceful shutdown: on `SIGTERM`/`SIGINT` the server stops accepting connections, lets running
+  requests finish (up to 8 s) and exits. Before, `docker stop` hung until the container was killed.
+- At most 20 passkeys per account.
+- `PasskeyStore.updateBackedUp` (optional): passkeys keep their current sync state after sign-in.
+
 ### Security
 
 - `X-Forwarded-For` is no longer trusted by default: a client reaching the server directly could
@@ -20,6 +27,10 @@
   user can retry instead of being told it was already used.
 - Malformed requests (oversized body, unknown charset, broken URL encoding) get their proper 4xx
   status; some were answered with a 500 and logged as server errors.
+- `usePasskeys().register()` explains that the device already has a passkey instead of showing the
+  browser's technical message.
+- When the port is in use the server says so and exits with code 1. It printed "listening" and
+  exited with 0.
 
 ## 1.1.0 — 2026-10-22
 
