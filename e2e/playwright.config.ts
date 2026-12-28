@@ -26,7 +26,8 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: "../server/node_modules/.bin/tsx test-server.ts",
+          // Through node, not node_modules/.bin: that path isn't runnable in Windows' cmd.
+          command: "node ../server/node_modules/tsx/dist/cli.mjs test-server.ts",
           port: API_PORT,
           env: {
             PORT: String(API_PORT),

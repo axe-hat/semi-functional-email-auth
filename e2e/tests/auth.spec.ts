@@ -33,12 +33,16 @@ async function verifyEmail(page: Page) {
 
 test("signs in with email, keeps the session across reloads, and signs out", async ({ page }) => {
   await page.goto("/");
+  const signIn = page.waitForResponse("**/create-token");
   await verifyEmail(page);
 
+  // Read from the header: WebKit on Windows reports every cookie as SameSite=None.
+  expect(await (await signIn).headerValue("set-cookie")).toMatch(
+    /^session=.*; HttpOnly; SameSite=Strict$/,
+  );
   const cookies = await page.context().cookies();
   const session = cookies.find((c) => c.name === "session");
   expect(session?.httpOnly).toBe(true);
-  expect(session?.sameSite).toBe("Strict");
   expect(await page.evaluate(() => document.cookie)).not.toContain("session");
 
   await page.reload();

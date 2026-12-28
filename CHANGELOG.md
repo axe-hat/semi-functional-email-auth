@@ -29,6 +29,7 @@
   status; some were answered with a 500 and logged as server errors.
 - `usePasskeys().register()` explains that the device already has a passkey instead of showing the
   browser's technical message.
+- The end-to-end tests start on Windows, and check `SameSite` on the response header.
 - When the port is in use the server says so and exits with code 1. It printed "listening" and
   exited with 0.
 
