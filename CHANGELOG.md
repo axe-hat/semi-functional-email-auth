@@ -9,8 +9,14 @@
 - At most 20 passkeys per account.
 - `PasskeyStore.updateBackedUp` (optional): passkeys keep their current sync state after sign-in.
 
+### Changed
+
+- Dependencies updated, including helmet 9, dotenv 18 and Vite 8.4 in the demo.
+
 ### Security
 
+- Vite 8.4.6 in the demo and the consumer check: earlier 8.3 releases had a critical remote code
+  execution hole in a dev server exposed to the network.
 - `X-Forwarded-For` is no longer trusted by default: a client reaching the server directly could
   send a new value with each request and never hit the rate limit. **Set `TRUST_PROXY=1` if the
   server runs behind a reverse proxy**, otherwise all users share the proxy's limit.
